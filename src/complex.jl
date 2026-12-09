@@ -1,3 +1,7 @@
+# The promotion of real particles of different kinds results in StaticParticles
+Base.promote_rule(::Type{Complex{Particles{S,N}}}, ::Type{StaticParticles{T,N}}) where {S<:Real,T<:Real,N} = Complex{StaticParticles{promote_type(S,T),N}}
+Base.promote_rule(::Type{Complex{StaticParticles{S,N}}}, ::Type{Particles{T,N}}) where {S<:Real,T<:Real,N} = Complex{StaticParticles{promote_type(S,T),N}}
+
 for PT in (:Particles, :StaticParticles)
     @eval begin
         Base.promote_rule(::Type{Complex{S}}, ::Type{$PT{T,N}}) where {S<:Real,T<:Real,N} = Complex{$PT{promote_type(S,T),N}}
@@ -19,11 +23,12 @@ for PT in (:Particles, :StaticParticles)
             $PT{T,N}(getindex.(cs, 1)), complex($PT{T,N}(real.(s)), $PT{T,N}(imag.(s))), complex($PT{T,N}(real.(r)), $PT{T,N}(imag.(r)))
         end
 
-        # The generic solver pivots by comparing the magnitudes of the particles, the system is therefore solved for each particle.
-        function Base.:\(A::AbstractMatrix{Complex{$PT{T,N}}}, B::AbstractVecOrMat{<:Union{$PT{T,N}, Complex{$PT{T,N}}}}) where {T<:AbstractFloat,N}
-            X = map(i -> vecindex(A, i) \ vecindex(B, i), 1:N)
+        # The generic solver pivots by comparing the magnitudes of the particles, the system is therefore solved for each particle. The method is restricted to dense arrays, structured matrices are handled by their own methods.
+        function Base.:\(A::Matrix{Complex{$PT{S,N}}}, B::VecOrMat{<:Union{$PT{T,N}, Complex{$PT{T,N}}}}) where {S<:AbstractFloat,T<:AbstractFloat,N}
+            X = map(i -> vecindex.(A, i) \ vecindex.(B, i), 1:N)
+            R = real(eltype(X[1]))
             map(CartesianIndices(X[1])) do k
-                complex($PT{T,N}([real(Xi[k]) for Xi in X]), $PT{T,N}([imag(Xi[k]) for Xi in X]))
+                complex($PT{R,N}([real(Xi[k]) for Xi in X]), $PT{R,N}([imag(Xi[k]) for Xi in X]))
             end
         end
     end
