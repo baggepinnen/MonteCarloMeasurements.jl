@@ -1,7 +1,31 @@
 for PT in (:Particles, :StaticParticles)
     @eval begin
         Base.promote_rule(::Type{Complex{S}}, ::Type{$PT{T,N}}) where {S<:Real,T<:Real,N} = Complex{$PT{promote_type(S,T),N}}
+        # Without this method, the rule above treats the particles of the complex number as a real number type and returns nested particles.
+        Base.promote_rule(::Type{Complex{$PT{S,N}}}, ::Type{$PT{T,N}}) where {S<:Real,T<:Real,N} = Complex{$PT{promote_type(S,T),N}}
 
+        # The generic method in LinearAlgebra throws a MethodError for number types other than AbstractFloat, the rotation is therefore computed for each particle.
+        function LinearAlgebra.givensAlgorithm(f::$PT{T,N}, g::$PT{T,N}) where {T<:AbstractFloat,N}
+            cs = map(LinearAlgebra.givensAlgorithm, f.particles, g.particles)
+            $PT{T,N}(getindex.(cs, 1)), $PT{T,N}(getindex.(cs, 2)), $PT{T,N}(getindex.(cs, 3))
+        end
+
+        function LinearAlgebra.givensAlgorithm(f::Complex{$PT{T,N}}, g::Complex{$PT{T,N}}) where {T<:AbstractFloat,N}
+            cs = map(1:N) do i
+                LinearAlgebra.givensAlgorithm(maybe_complex_particles(f, i), maybe_complex_particles(g, i))
+            end
+            s = getindex.(cs, 2)
+            r = getindex.(cs, 3)
+            $PT{T,N}(getindex.(cs, 1)), complex($PT{T,N}(real.(s)), $PT{T,N}(imag.(s))), complex($PT{T,N}(real.(r)), $PT{T,N}(imag.(r)))
+        end
+
+        # The generic solver pivots by comparing the magnitudes of the particles, the system is therefore solved for each particle.
+        function Base.:\(A::AbstractMatrix{Complex{$PT{T,N}}}, B::AbstractVecOrMat{<:Union{$PT{T,N}, Complex{$PT{T,N}}}}) where {T<:AbstractFloat,N}
+            X = map(i -> vecindex(A, i) \ vecindex(B, i), 1:N)
+            map(CartesianIndices(X[1])) do k
+                complex($PT{T,N}([real(Xi[k]) for Xi in X]), $PT{T,N}([imag(Xi[k]) for Xi in X]))
+            end
+        end
     end
 
     for ff in (^,)

@@ -438,6 +438,42 @@ Random.seed!(0)
         @test promote_type(Particles{Float64,10}, Float64) == Particles{Float64,10}
         @test promote_type(Particles{Float64,10}, Int64) == Particles{Float64,10}
         @test promote_type(Particles{Float64,10}, ComplexF64) == Complex{Particles{Float64,10}}
+        @testset "givensAlgorithm and complex promotion of $PT" for PT in (Particles, StaticParticles)
+            @test promote_type(Complex{PT{Float64,10}}, PT{Float64,10}) == Complex{PT{Float64,10}}
+            @test promote_type(Complex{PT{Float32,10}}, PT{Float64,10}) == Complex{PT{Float64,10}}
+            @test typeof(promote(complex(PT{Float64,10}(randn(10)), 1.0), PT{Float64,10}(randn(10)))) == NTuple{2, Complex{PT{Float64,10}}}
+
+            f, g = PT{Float64,10}(randn(10)), PT{Float64,10}(randn(10))
+            c, s, r = LinearAlgebra.givensAlgorithm(f, g)
+            for i in 1:10
+                @test (c.particles[i], s.particles[i], r.particles[i]) == LinearAlgebra.givensAlgorithm(f.particles[i], g.particles[i])
+            end
+
+            fc = complex(f, PT{Float64,10}(randn(10)))
+            gc = complex(g, PT{Float64,10}(randn(10)))
+            for (a, b) in ((fc, gc), (fc, g)) # The second pair is promoted by the generic method in LinearAlgebra
+                c, s, r = LinearAlgebra.givensAlgorithm(a, b)
+                @test c isa PT{Float64,10}
+                @test s isa Complex{PT{Float64,10}}
+                @test r isa Complex{PT{Float64,10}}
+                for i in 1:10
+                    ci, si, ri = LinearAlgebra.givensAlgorithm(vecindex(a, i), complex(vecindex(b, i)))
+                    @test c.particles[i] == ci
+                    @test vecindex(s, i) == si
+                    @test vecindex(r, i) == ri
+                end
+            end
+
+            A = complex.(PT{Float64,10}.(randn(3, 3)), PT{Float64,10}.(randn(3, 3)))
+            for B in (PT{Float64,10}.(randn(3, 2)), complex.(PT{Float64,10}.(randn(3)), PT{Float64,10}.(randn(3))))
+                X = A \ B
+                @test X isa Array{Complex{PT{Float64,10}}, ndims(B)}
+                @test size(X) == size(B)
+                for i in 1:10
+                    @test vecindex(X, i) ≈ vecindex(A, i) \ vecindex(B, i)
+                end
+            end
+        end
         @test promote_type(Particles{Float64,10}, Missing) == Union{Particles{Float64,10},Missing}
         @testset "promotion of $PT" for PT in (Particles, StaticParticles)
             @test promote_type(PT{Float64,10}, PT{Float64,10}) == PT{Float64,10}
