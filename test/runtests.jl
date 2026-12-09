@@ -438,6 +438,60 @@ Random.seed!(0)
         @test promote_type(Particles{Float64,10}, Float64) == Particles{Float64,10}
         @test promote_type(Particles{Float64,10}, Int64) == Particles{Float64,10}
         @test promote_type(Particles{Float64,10}, ComplexF64) == Complex{Particles{Float64,10}}
+        @testset "givensAlgorithm and complex promotion of $PT" for PT in (Particles, StaticParticles)
+            @test promote_type(Complex{PT{Float64,10}}, PT{Float64,10}) == Complex{PT{Float64,10}}
+            @test promote_type(Complex{PT{Float32,10}}, PT{Float64,10}) == Complex{PT{Float64,10}}
+            @test typeof(promote(complex(PT{Float64,10}(randn(10)), 1.0), PT{Float64,10}(randn(10)))) == NTuple{2, Complex{PT{Float64,10}}}
+
+            f, g = PT{Float64,10}(randn(10)), PT{Float64,10}(randn(10))
+            c, s, r = LinearAlgebra.givensAlgorithm(f, g)
+            for i in 1:10
+                @test (c.particles[i], s.particles[i], r.particles[i]) == LinearAlgebra.givensAlgorithm(f.particles[i], g.particles[i])
+            end
+
+            fc = complex(f, PT{Float64,10}(randn(10)))
+            gc = complex(g, PT{Float64,10}(randn(10)))
+            for (a, b) in ((fc, gc), (fc, g)) # The second pair is promoted by the generic method in LinearAlgebra
+                c, s, r = LinearAlgebra.givensAlgorithm(a, b)
+                @test c isa PT{Float64,10}
+                @test s isa Complex{PT{Float64,10}}
+                @test r isa Complex{PT{Float64,10}}
+                for i in 1:10
+                    ci, si, ri = LinearAlgebra.givensAlgorithm(vecindex(a, i), complex(vecindex(b, i)))
+                    @test c.particles[i] == ci
+                    @test vecindex(s, i) == si
+                    @test vecindex(r, i) == ri
+                end
+            end
+
+            # Each particle has its own matrix, so that the pivoting differs between the particles
+            rp(T, dims...) = [PT{T,10}(randn(T, 10)) for _ in CartesianIndices(dims)]
+            A = complex.(rp(Float64, 3, 3), rp(Float64, 3, 3))
+            for B in (rp(Float64, 3), rp(Float64, 3, 2), complex.(rp(Float64, 3), rp(Float64, 3)), complex.(rp(Float64, 3, 2), rp(Float64, 3, 2)), Union{PT{Float64,10}, Complex{PT{Float64,10}}}[rp(Float64, 3)...])
+                X = A \ B
+                @test X isa Array{Complex{PT{Float64,10}}, ndims(B)}
+                @test size(X) == size(B)
+                for i in 1:10
+                    @test vecindex.(X, i) ≈ vecindex.(A, i) \ vecindex.(B, i)
+                end
+            end
+            # Different particle element types of the matrix and the right-hand side
+            B = rp(Float32, 3)
+            X = A \ B
+            @test X isa Vector{Complex{PT{Float64,10}}}
+            @test vecindex.(X, 1) ≈ vecindex.(A, 1) \ vecindex.(B, 1)
+            # Structured matrices are not affected
+            b = rp(Float64, 2)
+            @test Diagonal(complex.(b)) \ b ≈ ones(2)
+        end
+        @testset "complex promotion of mixed particle kinds" begin
+            @test promote_type(Complex{Particles{Float32,2}}, StaticParticles{Float64,2}) == Complex{StaticParticles{Float64,2}}
+            @test promote_type(Complex{StaticParticles{Float32,2}}, Particles{Float64,2}) == Complex{StaticParticles{Float64,2}}
+        end
+        @testset "ambiguities of the methods for complex particles" begin
+            amb = Test.detect_ambiguities(MonteCarloMeasurements; recursive=true)
+            @test isempty(filter(m -> any(x -> x.module === MonteCarloMeasurements && endswith(string(x.file), joinpath("src", "complex.jl")) && x.name in (:\, :givensAlgorithm, :promote_rule), m), amb))
+        end
         @test promote_type(Particles{Float64,10}, Missing) == Union{Particles{Float64,10},Missing}
         @testset "promotion of $PT" for PT in (Particles, StaticParticles)
             @test promote_type(PT{Float64,10}, PT{Float64,10}) == PT{Float64,10}
