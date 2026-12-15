@@ -1,6 +1,6 @@
 name = "MonteCarloMeasurements"
 uuid = "0987c9cc-fe09-11e8-30f0-b96dd679fdca"
-version = "1.5.4"
+version = "1.5.5"
 authors = ["baggepinnen <baggepinnen@gmail.com>"]
 
 [deps]
