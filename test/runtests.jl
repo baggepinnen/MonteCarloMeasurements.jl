@@ -480,6 +480,18 @@ Random.seed!(0)
             X = A \ B
             @test X isa Vector{Complex{PT{Float64,10}}}
             @test vecindex.(X, 1) ≈ vecindex.(A, 1) \ vecindex.(B, 1)
+            # A right-hand side with both real and complex particles of higher precision than the matrix
+            A32 = complex.(rp(Float32, 2, 2), rp(Float32, 2, 2))
+            B = Union{PT{Float64,10}, Complex{PT{Float64,10}}}[PT{Float64,10}(randn(10)), complex(PT{Float64,10}(randn(10)), PT{Float64,10}(randn(10)))]
+            X = A32 \ B
+            @test X isa Vector{Complex{PT{Float64,10}}}
+            @test vecindex.(X, 1) ≈ ComplexF64.(vecindex.(A32, 1)) \ ComplexF64.(vecindex.(B, 1))
+            # Empty systems, e.g., from the frequency response of a state-space system with zero state dimension
+            for B in (Vector{PT{Float64,10}}(undef, 0), Matrix{PT{Float64,10}}(undef, 0, 1), Union{PT{Float64,10}, Complex{PT{Float64,10}}}[])
+                X = Matrix{Complex{PT{Float64,10}}}(undef, 0, 0) \ B
+                @test X isa Array{Complex{PT{Float64,10}}, ndims(B)}
+                @test size(X) == size(B)
+            end
             # Structured matrices are not affected
             b = rp(Float64, 2)
             @test Diagonal(complex.(b)) \ b ≈ ones(2)
